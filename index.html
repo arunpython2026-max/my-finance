@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finance Master Pro - Firebase Sync</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --p: #2c3e50; --s: #27ae60; --d: #e74c3c; --w: #f39c12; --b: #3498db; --cc: #8e44ad; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; padding: 10px; font-size: 14px; }
+        .container { max-width: 900px; margin: auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 25px rgba(0,0,0,0.2); }
+        section { border: 1px solid #ddd; padding: 15px; border-radius: 10px; margin-bottom: 15px; background: #fff; }
+        h3 { margin-top: 0; color: var(--p); border-bottom: 2px solid #eee; padding-bottom: 5px; }
+        .flex-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; flex: 1; min-width: 120px; }
+        .btn { padding: 12px; border: none; border-radius: 6px; cursor: pointer; color: white; font-weight: bold; }
+        .btn-add { background: var(--s); width: 100%; margin-top: 5px; }
+        .btn-tool { background: var(--b); font-size: 11px; padding: 5px 10px; border: none; color: white; border-radius: 4px; }
+        .bank-card { color: white; padding: 10px; border-radius: 8px; text-align: center; flex: 1; min-width: 130px; }
+        .hidden { display: none; }
+        .checkbox-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; background: #f9f9f9; padding: 10px; border-radius: 6px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 10px; border: 1px solid #eee; text-align: left; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>💰 My Finance AI (Cloud Sync)</h2>
+
+    <section>
+        <h3>1. Banks & Credit Cards</h3>
+        <div id="bankView" class="flex-row">Loading...</div>
+        <div class="flex-row">
+            <input type="text" id="nbName" placeholder="Bank/CC Name">
+            <input type="number" id="nbBal" placeholder="Limit/Bal">
+            <select id="nbType"><option value="Bank">Bank</option><option value="CC">Credit Card</option></select>
+            <button class="btn btn-tool" style="background:var(--s)" onclick="addBank()">+ Add</button>
+        </div>
+        <div class="flex-row">
+            <select id="selBankAct"></select>
+            <button class="btn btn-tool" style="background:var(--w)" onclick="editBank()">Edit</button>
+            <button class="btn btn-tool" style="background:var(--d)" onclick="delBank()">Delete Selected</button>
+        </div>
+    </section>
+
+    <section>
+        <h3>2. Categories</h3>
+        <div class="flex-row">
+            <input type="text" id="mCatIn" placeholder="New Main Category">
+            <button class="btn btn-tool" onclick="addMCat()">Add Main</button>
+        </div>
+        <div class="flex-row">
+            <select id="mCatSel" onchange="loadSubList()"></select>
+            <input type="text" id="sCatIn" placeholder="New Sub Category">
+            <button class="btn btn-tool" onclick="addSCat()">Add Sub</button>
+            <button class="btn btn-tool" style="background:var(--d)" onclick="delMCat()">Delete Main</button>
+        </div>
+        <div id="subListDisplay" style="font-size:12px; color:var(--b); margin-top:5px; padding: 5px; background: #f0f7ff; border-radius: 5px;"></div>
+    </section>
+
+    <button class="btn" style="background:var(--b); width:100%; margin-bottom:10px;" onclick="toggle('budgetSec')">🎯 Set & View Budgets</button>
+    <div id="budgetSec" class="hidden">
+        <section>
+            <h3>Budget Planning</h3>
+            <div id="budgetCheckboxes" class="checkbox-group"></div>
+            <div class="flex-row" style="margin-top:10px;">
+                <input type="number" id="budgetAmount" placeholder="Amount">
+                <button class="btn btn-tool" style="background:var(--s)" onclick="setBudgetForSelected()">Apply</button>
+                <button class="btn btn-tool" style="background:var(--d)" onclick="clearAllBudgets()">Clear All</button>
+            </div>
+            <hr>
+            <div id="budgetReport"></div>
+        </section>
+    </div>
+
+    <section>
+        <h3>3. Transaction</h3>
+        <input type="hidden" id="editTxId">
+        <div class="flex-row">
+            <input type="date" id="tDate">
+            <select id="tAcc"></select>
+            <select id="tMain" onchange="loadSubForTx()"></select>
+            <select id="tSub"><option value="">Sub-Cat निवडा</option></select>
+        </div>
+        <div class="flex-row">
+            <input type="number" id="tAmt" placeholder="Amount">
+            <input type="text" id="tRem" placeholder="Remark">
+        </div>
+        <button id="saveBtn" class="btn btn-add" onclick="saveTx()">Save Transaction</button>
+        <button id="cancelEdit" class="btn hidden" style="background:grey; width:100%; margin-top:5px;" onclick="resetTxForm()">Cancel</button>
+    </section>
+
+    <div class="flex-row">
+        <button class="btn btn-tool" style="flex:1" onclick="toggle('histSec')">History Show/Hide</button>
+        <button class="btn btn-tool" style="flex:1; background:#128c7e" onclick="exportExcel()">Export CSV</button>
+    </div>
+    <div id="histSec" class="hidden">
+        <section style="overflow-x:auto;">
+            <table>
+                <thead><tr><th>Date</th><th>Detail</th><th>Bank</th><th>Amt</th><th>Action</th></tr></thead>
+                <tbody id="txBody"></tbody>
+            </table>
+        </section>
+    </div>
+</div>
+
+<script>
+    // --- FIREBASE CONFIG (Tuza dila to ithe aahe) ---
+    const firebaseConfig = {
+        apiKey: "AIzaSyD8LCBvUtqaiYdUn9x95zxiGWA4woI1eNg",
+        authDomain: "myfinancesync-89b0f.firebaseapp.com",
+        databaseURL: "https://myfinancesync-89b0f-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "myfinancesync-89b0f",
+        storageBucket: "myfinancesync-89b0f.firebasestorage.app",
+        messagingSenderId: "113346110186",
+        appId: "1:113346110186:web:6a837e2bd11dc0fe886d93"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let banks = [], cats = {}, txs = [], budgets = {};
+
+    // --- REALTIME SYNC: Firebase madhun data aan-ne ---
+    db.ref('finance_data').on('value', (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+            banks = data.banks || [];
+            cats = data.cats || {"Salary":[], "Grocery":[]};
+            txs = data.txs || [];
+            budgets = data.budgets || {};
+            render();
+        } else {
+            // Jar database rikami asel tar default data
+            banks = [];
+            cats = {"Salary":[], "Grocery":[]};
+            update(); 
+        }
+    });
+
+    function update() {
+        db.ref('finance_data').set({
+            banks: banks,
+            cats: cats,
+            txs: txs,
+            budgets: budgets
+        });
+    }
+
+    function render() {
+        const bView = document.getElementById('bankView');
+        const bSel = document.getElementById('selBankAct');
+        const tAcc = document.getElementById('tAcc');
+        bView.innerHTML = ''; bSel.innerHTML = '<option value="">Select Bank</option>';
+        tAcc.innerHTML = '<option value="">Bank निवडा</option>';
+        
+        banks.forEach((b, i) => {
+            let color = b.type === 'CC' ? 'var(--cc)' : 'var(--p)';
+            bView.innerHTML += `<div class="bank-card" style="background:${color}">${b.name}<br>₹${b.bal}</div>`;
+            bSel.innerHTML += `<option value="${i}">${b.name}</option>`;
+            tAcc.innerHTML += `<option value="${i}">${b.name}</option>`;
+        });
+
+        const mSel = document.getElementById('mCatSel');
+        const tMain = document.getElementById('tMain');
+        const bCheck = document.getElementById('budgetCheckboxes');
+        mSel.innerHTML = '<option value="">Category</option>';
+        tMain.innerHTML = '<option value="">Category</option>';
+        bCheck.innerHTML = '';
+        for(let k in cats) {
+            let opt = `<option value="${k}">${k}</option>`;
+            mSel.innerHTML += opt; tMain.innerHTML += opt;
+            bCheck.innerHTML += `<label><input type="checkbox" name="bTick" value="${k}"> ${k}</label>`;
+        }
+
+        renderHistory();
+        renderBudgetReport();
+    }
+
+    // --- BANK FUNCTIONS ---
+    function addBank() {
+        let n = document.getElementById('nbName').value, b = parseFloat(document.getElementById('nbBal').value), t = document.getElementById('nbType').value;
+        if(n && !isNaN(b)) { banks.push({name:n, bal:b, type:t}); document.getElementById('nbName').value = ''; document.getElementById('nbBal').value = ''; update(); }
+    }
+    function editBank() {
+        let i = document.getElementById('selBankAct').value; if(i==="") return;
+        banks[i].name = prompt("New Name:", banks[i].name) || banks[i].name;
+        banks[i].bal = parseFloat(prompt("New Bal:", banks[i].bal)) || banks[i].bal;
+        update();
+    }
+    function delBank() {
+        let i = document.getElementById('selBankAct').value; 
+        if(i!=="" && confirm("बँक डिलीट करायची?")) { banks.splice(i,1); update(); }
+    }
+
+    // --- CATEGORY FUNCTIONS ---
+    function addMCat() { 
+        let v = document.getElementById('mCatIn').value; 
+        if(v && !cats[v]) { cats[v] = []; document.getElementById('mCatIn').value = ''; update(); } 
+    }
+    function addSCat() {
+        let m = document.getElementById('mCatSel').value, s = document.getElementById('sCatIn').value;
+        if(m && s) { cats[m].push(s); document.getElementById('sCatIn').value = ''; update(); loadSubList(); }
+    }
+    function loadSubList() {
+        let m = document.getElementById('mCatSel').value, div = document.getElementById('subListDisplay');
+        if(!m) return div.innerHTML="";
+        div.innerHTML = "Subs: " + cats[m].map((s,i) => `${s} <span onclick="delSCat('${m}',${i})" style="color:red;cursor:pointer;">[x]</span>`).join(" | ");
+    }
+    function delSCat(m, i) { cats[m].splice(i,1); update(); loadSubList(); }
+    function delMCat() {
+        let m = document.getElementById('mCatSel').value;
+        if(m && confirm(`Delete ${m}?`)) { delete cats[m]; delete budgets[m]; update(); }
+    }
+
+    // --- BUDGET FUNCTIONS ---
+    function setBudgetForSelected() {
+        let selected = Array.from(document.querySelectorAll('input[name="bTick"]:checked')).map(cb => cb.value);
+        let amt = parseFloat(document.getElementById('budgetAmount').value);
+        if(selected.length > 0 && !isNaN(amt)) { selected.forEach(c => budgets[c] = amt); document.getElementById('budgetAmount').value = ''; update(); }
+    }
+    function clearAllBudgets() { if(confirm("सर्व बजेट डिलीट करायचे?")) { budgets = {}; update(); } }
+    function editOneBudget(cat) {
+        let newAmt = parseFloat(prompt(`Enter new budget for ${cat}:`, budgets[cat]));
+        if(!isNaN(newAmt)) { budgets[cat] = newAmt; update(); }
+    }
+    function delOneBudget(cat) { if(confirm(`Delete budget for ${cat}?`)) { delete budgets[cat]; update(); } }
+
+    function renderBudgetReport() {
+        let h = "<table><tr><th>Cat</th><th>Budget</th><th>Spent</th><th>Action</th></tr>";
+        let mon = new Date().toISOString().substring(0,7);
+        for(let c in budgets) {
+            let spent = txs.filter(t => t.cat === c && t.date.startsWith(mon)).reduce((a,b) => a+b.amt, 0);
+            h += `<tr><td>${c}</td><td>₹${budgets[c]}</td><td style="color:${spent>budgets[c]?'red':'green'}">₹${spent}</td><td><button class="btn-tool" onclick="editOneBudget('${c}')">E</button><button class="btn-tool" style="background:var(--d)" onclick="delOneBudget('${c}')">X</button></td></tr>`;
+        }
+        document.getElementById('budgetReport').innerHTML = h + "</table>";
+    }
+
+    // --- TRANSACTION FUNCTIONS ---
+    function loadSubForTx() {
+        let m = document.getElementById('tMain').value, sSel = document.getElementById('tSub');
+        sSel.innerHTML = '<option value="">Sub निवडा</option>';
+        if(cats[m]) cats[m].forEach(s => sSel.innerHTML += `<option value="${s}">${s}</option>`);
+    }
+
+    function saveTx() {
+        let aI = document.getElementById('tAcc').value, amt = parseFloat(document.getElementById('tAmt').value), m = document.getElementById('tMain').value, s = document.getElementById('tSub').value, d = document.getElementById('tDate').value, r = document.getElementById('tRem').value, eI = document.getElementById('editTxId').value;
+        if(!d || isNaN(amt) || aI==="") return alert("Fill all details!");
+        
+        if(eI) { 
+            let old = txs.find(x => x.id == eI); 
+            adjustBal(old.aI, old.amt, old.cat, true); 
+            txs = txs.filter(x => x.id != eI); 
+        }
+        
+        adjustBal(aI, amt, m, false);
+        txs.push({id: Date.now(), date: d, cat: m, sub: s, amt: amt, aI: aI, accName: banks[aI].name, rem: r});
+        resetTxForm(); update();
+    }
+
+    function adjustBal(i, amt, cat, rev) {
+        if(!banks[i]) return;
+        let factor = (cat === "Salary") ? (rev ? -1 : 1) : (rev ? 1 : -1);
+        banks[i].bal += (amt * factor);
+    }
+
+    function delTx(id) {
+        if(confirm("ही Transaction डिलीट करायची का?")) {
+            let t = txs.find(x => x.id == id);
+            adjustBal(t.aI, t.amt, t.cat, true);
+            txs = txs.filter(x => x.id != id);
+            update();
+        }
+    }
+
+    function editTx(id) {
+        let t = txs.find(x => x.id == id);
+        document.getElementById('tDate').value = t.date; document.getElementById('tAcc').value = t.aI;
+        document.getElementById('tMain').value = t.cat; loadSubForTx(); document.getElementById('tSub').value = t.sub;
+        document.getElementById('tAmt').value = t.amt; document.getElementById('tRem').value = t.rem;
+        document.getElementById('editTxId').value = t.id; document.getElementById('saveBtn').innerText = "Update Transaction";
+        document.getElementById('cancelEdit').classList.remove('hidden');
+        window.scrollTo(0,0);
+    }
+
+    function renderHistory() {
+        const tb = document.getElementById('txBody'); tb.innerHTML = '';
+        txs.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(t => {
+            tb.innerHTML += `<tr><td>${t.date}</td><td>${t.cat}<br><small>${t.sub}</small></td><td>${t.accName}</td><td style="color:${t.cat==='Salary'?'green':'red'}">₹${t.amt}</td><td><button onclick="editTx(${t.id})">E</button><button onclick="delTx(${t.id})">X</button></td></tr>`;
+        });
+    }
+
+    function exportExcel() {
+        let csv = "Date,Category,Sub,Amount,Bank,Remark\n" + txs.map(t => `${t.date},${t.cat},${t.sub},${t.amt},${t.accName},${t.rem}`).join("\n");
+        let a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+        a.download = 'Finance_Report.csv'; a.click();
+    }
+
+    function resetTxForm() { document.getElementById('tAmt').value = ''; document.getElementById('tRem').value = ''; document.getElementById('editTxId').value = ''; document.getElementById('saveBtn').innerText = "Save Transaction"; document.getElementById('cancelEdit').classList.add('hidden'); }
+    function toggle(id) { document.getElementById(id).classList.toggle('hidden'); }
+</script>
+</body>
+</html>
